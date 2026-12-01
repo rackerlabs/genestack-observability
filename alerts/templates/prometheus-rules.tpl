@@ -4,7 +4,7 @@ Alerting rules
 {{- range $path, $_ := .Files.Glob "prometheus-alerts/**/*.yaml" }}
 {{- $document := $.Files.Get $path | fromYaml }}
 
-{{- if $document.additionalPrometheusRulesMap }}
+{{- if and $document.additionalPrometheusRulesMap (or (not $document.requiresOvnBackupMetrics) $.Values.ovnBackupMetricsExpected) }}
 {{- range $ruleName, $ruleSpec := $document.additionalPrometheusRulesMap }}
 ---
 apiVersion: monitoring.coreos.com/v1

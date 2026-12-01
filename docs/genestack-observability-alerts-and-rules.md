@@ -223,6 +223,12 @@ helm upgrade --install prometheus-rules \
   --wait
 ```
 
+The rules installer enables the missing OVN backup metrics alert when the OVN
+backup Helm overrides enable `prometheus.enabled`. It uses the same base and
+site override order as the OVN backup installer. When rendering or installing
+the rules chart directly, set `--set ovnBackupMetricsExpected=true` on sites
+that publish these metrics.
+
 The `kube-prometheus-stack` installer should no longer:
 
 - combine rule files;
