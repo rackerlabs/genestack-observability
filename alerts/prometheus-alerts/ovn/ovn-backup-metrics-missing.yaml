@@ -1,0 +1,22 @@
+requiresOvnBackupMetrics: true
+additionalPrometheusRulesMap:
+  ovn-backup-metrics-missing:
+    groups:
+    - name: ovn-backup-metrics-missing
+      rules:
+      - alert: ovn-backup-metrics-missing
+        expr: >-
+          absent_over_time(upload_pairs_success_timestamp{job="ovn-backup"}[15m])
+          or absent_over_time(disk_used_percent_gauge{job="ovn-backup"}[15m])
+        for: 1h
+        labels:
+          severity: warning
+          group_name: ovn-backup-metrics-missing
+        annotations:
+          summary: Expected OVN backup metrics are missing
+          description: >-
+            Prometheus is missing the OVN backup upload success timestamp or PVC
+            disk usage metric. Check the backup Job logs, Pushgateway, and the
+            Prometheus scrape target.
+          runbook_url: default_runbook_url
+          dashboard_url: default_dashboard_url
