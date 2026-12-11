@@ -1,0 +1,341 @@
+rule_files: []
+evaluation_interval: 1m
+
+tests:
+  - name: healthy compute node fires no alerts
+    interval: 1m
+    input_series:
+      - series: 'node_iscsid_service_active{job="node-exporter",k8s_node_name="compute-01"}'
+        values: '1x20'
+      - series: 'node_iscsi_sessions_total{job="node-exporter",k8s_node_name="compute-01"}'
+        values: '4x20'
+      - series: 'node_iscsi_unhealthy_sessions{job="node-exporter",k8s_node_name="compute-01"}'
+        values: '0x20'
+      - series: 'node_iscsi_orphan_login_rejected_5m{job="node-exporter",k8s_node_name="compute-01"}'
+        values: '0x20'
+      - series: 'node_iscsi_conn_errors_5m{job="node-exporter",k8s_node_name="compute-01",error_code="1020"}'
+        values: '0x20'
+      - series: 'node_iscsi_conn_errors_5m{job="node-exporter",k8s_node_name="compute-01",error_code="1022"}'
+        values: '0x20'
+      - series: 'node_iscsi_exporter_scrape_success{job="node-exporter",k8s_node_name="compute-01"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: node-iscsi-orphan-session-warning
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: node-iscsi-orphan-session-root-critical
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: node-iscsi-orphan-session-critical
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: node-iscsi-conn-errors-warning
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: node-iscsid-service-down-critical
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: node-iscsi-exporter-scrape-error-warning
+        exp_alerts: []
+
+  - name: unhealthy iscsi sessions fire warning then root critical then per-session children
+    interval: 1m
+    input_series:
+      - series: 'node_iscsid_service_active{job="node-exporter",k8s_node_name="compute-01"}'
+        values: '1x20'
+      - series: 'node_iscsi_unhealthy_sessions{job="node-exporter",k8s_node_name="compute-01"}'
+        values: '2x20'
+      - series: 'node_iscsi_orphan_login_rejected_5m{job="node-exporter",k8s_node_name="compute-01"}'
+        values: '25x20'
+      - series: 'node_iscsi_session_unhealthy{job="node-exporter",k8s_node_name="compute-01",target_iqn="iqn.2010-10.org.openstack:volume-1111",portal_ip="192.0.2.10",sid="12",session_state="FAILED",conn_state="TRANSPORT WAIT"}'
+        values: '1x20'
+      - series: 'node_iscsi_session_unhealthy{job="node-exporter",k8s_node_name="compute-01",target_iqn="iqn.2010-10.org.openstack:volume-2222",portal_ip="192.0.2.11",sid="14",session_state="FREE",conn_state="TRANSPORT WAIT"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: node-iscsi-orphan-session-warning
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: node-iscsi-orphan-session-warning
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              k8s_node_name: compute-01
+              severity: warning
+              group_name: node-iscsi-sessions
+              node_hostname: compute-01
+              node: compute-01
+              device: compute-01
+            exp_annotations:
+              summary: Unhealthy iSCSI sessions or orphan login rejections on node compute-01
+              description: Node compute-01 has unhealthy iSCSI sessions or excessive orphan login rejections (value=2). This warning alert fires after 5m.
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+      - eval_time: 14m
+        alertname: node-iscsi-orphan-session-root-critical
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: node-iscsi-orphan-session-root-critical
+        exp_alerts:
+          - exp_labels:
+              k8s_node_name: compute-01
+              severity: critical
+              group_name: node-iscsi-sessions
+              node_hostname: compute-01
+              node: compute-01
+              device: compute-01
+              root_cause: 'true'
+              correlation_key: node-iscsi-orphan-critical/compute-01
+              dispatch_delay_sec: '600'
+              dispatch_min_wait_sec: '90'
+            exp_annotations:
+              summary: 2 unhealthy/orphaned iSCSI session(s) on node compute-01
+              description: 2 unhealthy or orphaned iSCSI session(s) detected on node compute-01. This critical alert fires after 15m.
+              expected_child_count: '2'
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+      - eval_time: 15m
+        alertname: node-iscsi-orphan-session-critical
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: node-iscsi-orphan-session-root-critical
+        exp_alerts:
+          - exp_labels:
+              k8s_node_name: compute-01
+              severity: critical
+              group_name: node-iscsi-sessions
+              node_hostname: compute-01
+              node: compute-01
+              device: compute-01
+              root_cause: 'true'
+              correlation_key: node-iscsi-orphan-critical/compute-01
+              dispatch_delay_sec: '600'
+              dispatch_min_wait_sec: '90'
+            exp_annotations:
+              summary: 2 unhealthy/orphaned iSCSI session(s) on node compute-01
+              description: 2 unhealthy or orphaned iSCSI session(s) detected on node compute-01. This critical alert fires after 15m.
+              expected_child_count: '2'
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+      - eval_time: 16m
+        alertname: node-iscsi-orphan-session-critical
+        exp_alerts:
+          - exp_labels:
+              k8s_node_name: compute-01
+              target_iqn: iqn.2010-10.org.openstack:volume-1111
+              portal_ip: 192.0.2.10
+              sid: '12'
+              severity: critical
+              group_name: node-iscsi-sessions
+              node_hostname: compute-01
+              node: compute-01
+              correlation_key: node-iscsi-orphan-critical/compute-01
+              correlation_scope: per_path
+            exp_annotations:
+              summary: portal=192.0.2.10 sid=12 target=iqn.2010-10.org.openstack:volume-1111
+              description: Unhealthy iSCSI session on node compute-01 portal=192.0.2.10 sid=12 target=iqn.2010-10.org.openstack:volume-1111. Run iscsiadm -m session -P 3 or inspect node_iscsi_session_unhealthy for live session/connection state. This critical alert fires after 16m.
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+          - exp_labels:
+              k8s_node_name: compute-01
+              target_iqn: iqn.2010-10.org.openstack:volume-2222
+              portal_ip: 192.0.2.11
+              sid: '14'
+              severity: critical
+              group_name: node-iscsi-sessions
+              node_hostname: compute-01
+              node: compute-01
+              correlation_key: node-iscsi-orphan-critical/compute-01
+              correlation_scope: per_path
+            exp_annotations:
+              summary: portal=192.0.2.11 sid=14 target=iqn.2010-10.org.openstack:volume-2222
+              description: Unhealthy iSCSI session on node compute-01 portal=192.0.2.11 sid=14 target=iqn.2010-10.org.openstack:volume-2222. Run iscsiadm -m session -P 3 or inspect node_iscsi_session_unhealthy for live session/connection state. This critical alert fires after 16m.
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+
+  - name: session state flapping mid-window does not reset root or child timers
+    interval: 1m
+    input_series:
+      - series: 'node_iscsi_session_unhealthy{job="node-exporter",k8s_node_name="compute-01",target_iqn="iqn.2010-10.org.openstack:volume-1111",portal_ip="192.0.2.10",sid="12",session_state="FAILED",conn_state="TRANSPORT WAIT"}'
+        values: '1x5'
+      - series: 'node_iscsi_session_unhealthy{job="node-exporter",k8s_node_name="compute-01",target_iqn="iqn.2010-10.org.openstack:volume-1111",portal_ip="192.0.2.10",sid="12",session_state="FREE",conn_state="IN_LOGIN"}'
+        values: '_ _ _ _ _ _ 1x5'
+      - series: 'node_iscsi_session_unhealthy{job="node-exporter",k8s_node_name="compute-01",target_iqn="iqn.2010-10.org.openstack:volume-1111",portal_ip="192.0.2.10",sid="12",session_state="FAILED",conn_state="FREE"}'
+        values: '_ _ _ _ _ _ _ _ _ _ _ _ 1x8'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: node-iscsi-orphan-session-root-critical
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: node-iscsi-orphan-session-root-critical
+        exp_alerts:
+          - exp_labels:
+              k8s_node_name: compute-01
+              severity: critical
+              group_name: node-iscsi-sessions
+              node_hostname: compute-01
+              node: compute-01
+              device: compute-01
+              root_cause: 'true'
+              correlation_key: node-iscsi-orphan-critical/compute-01
+              dispatch_delay_sec: '600'
+              dispatch_min_wait_sec: '90'
+            exp_annotations:
+              summary: 1 unhealthy/orphaned iSCSI session(s) on node compute-01
+              description: 1 unhealthy or orphaned iSCSI session(s) detected on node compute-01. This critical alert fires after 15m.
+              expected_child_count: '1'
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+      - eval_time: 15m
+        alertname: node-iscsi-orphan-session-critical
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: node-iscsi-orphan-session-critical
+        exp_alerts:
+          - exp_labels:
+              k8s_node_name: compute-01
+              target_iqn: iqn.2010-10.org.openstack:volume-1111
+              portal_ip: 192.0.2.10
+              sid: '12'
+              severity: critical
+              group_name: node-iscsi-sessions
+              node_hostname: compute-01
+              node: compute-01
+              correlation_key: node-iscsi-orphan-critical/compute-01
+              correlation_scope: per_path
+            exp_annotations:
+              summary: portal=192.0.2.10 sid=12 target=iqn.2010-10.org.openstack:volume-1111
+              description: Unhealthy iSCSI session on node compute-01 portal=192.0.2.10 sid=12 target=iqn.2010-10.org.openstack:volume-1111. Run iscsiadm -m session -P 3 or inspect node_iscsi_session_unhealthy for live session/connection state. This critical alert fires after 16m.
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+
+  - name: orphan login rejections above threshold fire warning only
+    interval: 1m
+    input_series:
+      - series: 'node_iscsi_unhealthy_sessions{job="node-exporter",k8s_node_name="compute-01"}'
+        values: '0x10'
+      - series: 'node_iscsi_orphan_login_rejected_5m{job="node-exporter",k8s_node_name="compute-01"}'
+        values: '15x10'
+      - series: 'node_iscsi_unhealthy_sessions{job="node-exporter",k8s_node_name="compute-02"}'
+        values: '0x10'
+      - series: 'node_iscsi_orphan_login_rejected_5m{job="node-exporter",k8s_node_name="compute-02"}'
+        values: '10x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: node-iscsi-orphan-session-warning
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              k8s_node_name: compute-01
+              severity: warning
+              group_name: node-iscsi-sessions
+              node_hostname: compute-01
+              node: compute-01
+              device: compute-01
+            exp_annotations:
+              summary: Unhealthy iSCSI sessions or orphan login rejections on node compute-01
+              description: Node compute-01 has unhealthy iSCSI sessions or excessive orphan login rejections (value=15). This warning alert fires after 5m.
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+      - eval_time: 10m
+        alertname: node-iscsi-orphan-session-root-critical
+        exp_alerts: []
+
+  - name: iscsi connection errors 1020 and 1022 fire warning while other codes are ignored
+    interval: 1m
+    input_series:
+      - series: 'node_iscsi_conn_errors_5m{job="node-exporter",k8s_node_name="compute-01",error_code="1020"}'
+        values: '3x5'
+      - series: 'node_iscsi_conn_errors_5m{job="node-exporter",k8s_node_name="compute-01",error_code="1022"}'
+        values: '2x5'
+      - series: 'node_iscsi_conn_errors_5m{job="node-exporter",k8s_node_name="compute-01",error_code="1011"}'
+        values: '5x5'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: node-iscsi-conn-errors-warning
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: node-iscsi-conn-errors-warning
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              k8s_node_name: compute-01
+              error_code: '1020'
+              severity: warning
+              group_name: node-iscsi-sessions
+              node_hostname: compute-01
+              node: compute-01
+            exp_annotations:
+              summary: iSCSI connection errors (code 1020) on node compute-01
+              description: Node compute-01 recorded 3 iSCSI connection error(s) with error_code=1020 (1020=TCP close, 1022=NOP timeout) in the last 5m. This warning alert fires after 1m.
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+          - exp_labels:
+              job: node-exporter
+              k8s_node_name: compute-01
+              error_code: '1022'
+              severity: warning
+              group_name: node-iscsi-sessions
+              node_hostname: compute-01
+              node: compute-01
+            exp_annotations:
+              summary: iSCSI connection errors (code 1022) on node compute-01
+              description: Node compute-01 recorded 2 iSCSI connection error(s) with error_code=1022 (1020=TCP close, 1022=NOP timeout) in the last 5m. This warning alert fires after 1m.
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+
+  - name: iscsid service inactive fires node-scoped root critical after 5m
+    interval: 1m
+    input_series:
+      - series: 'node_iscsid_service_active{job="node-exporter",k8s_node_name="compute-01"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: node-iscsid-service-down-critical
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: node-iscsid-service-down-critical
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              k8s_node_name: compute-01
+              severity: critical
+              group_name: node-iscsi-sessions
+              node_hostname: compute-01
+              affected_node: compute-01
+              node: compute-01
+              device: compute-01
+              correlation_key: node/compute-01
+              correlation_scope: node
+              root_cause: 'true'
+            exp_annotations:
+              summary: iscsid service is not active on node compute-01
+              description: The open-iscsi daemon (iscsid) is inactive on compute node compute-01. This critical alert fires after 5m.
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+
+  - name: iscsi exporter scrape failure fires warning after 15m
+    interval: 1m
+    input_series:
+      - series: 'node_iscsi_exporter_scrape_success{job="node-exporter",k8s_node_name="compute-01"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: node-iscsi-exporter-scrape-error-warning
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: node-iscsi-exporter-scrape-error-warning
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              k8s_node_name: compute-01
+              severity: warning
+              group_name: node-iscsi-sessions
+              node_hostname: compute-01
+              node: compute-01
+            exp_annotations:
+              summary: iSCSI session exporter scrape failing on node compute-01
+              description: iscsi_session_exporter.py failed or timed out on node compute-01 (possible hung iscsiadm, systemctl, or journalctl). iSCSI orphan session alerts may be blind on this node until the exporter recovers. This warning alert fires after 15m.
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url

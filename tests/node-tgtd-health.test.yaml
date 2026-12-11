@@ -1,0 +1,266 @@
+rule_files: []
+evaluation_interval: 1m
+
+tests:
+  - name: healthy storage node fires no alerts
+    interval: 1m
+    input_series:
+      - series: 'node_tgtd_service_active{job="node-exporter",k8s_node_name="storage-01"}'
+        values: '1x20'
+      - series: 'node_tgtd_targets_total{job="node-exporter",k8s_node_name="storage-01"}'
+        values: '12x20'
+      - series: 'node_tgtd_orphan_targets{job="node-exporter",k8s_node_name="storage-01"}'
+        values: '0x20'
+      - series: 'node_tgtd_teardown_errors_15m{job="node-exporter",k8s_node_name="storage-01"}'
+        values: '0x20'
+      - series: 'node_tgtd_restarts_total{job="node-exporter",k8s_node_name="storage-01"}'
+        values: '0x20'
+      - series: 'node_tgtd_exporter_scrape_success{job="node-exporter",k8s_node_name="storage-01"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: node-tgtd-orphan-target-warning
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: node-tgtd-orphan-target-root-critical
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: node-tgtd-orphan-target-critical
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: node-tgtd-teardown-errors-warning
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: node-tgtd-restarted-critical
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: node-tgtd-service-down-critical
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: node-tgtd-exporter-scrape-error-warning
+        exp_alerts: []
+
+  - name: orphaned tgtd targets fire warning then root critical then per-target children
+    interval: 1m
+    input_series:
+      - series: 'node_tgtd_service_active{job="node-exporter",k8s_node_name="storage-01"}'
+        values: '1x20'
+      - series: 'node_tgtd_orphan_targets{job="node-exporter",k8s_node_name="storage-01"}'
+        values: '2x20'
+      - series: 'node_tgtd_orphan_target_info{job="node-exporter",k8s_node_name="storage-01",target_iqn="iqn.2010-10.org.openstack:volume-aaaa",volume_id="volume-aaaa",reason="missing_backing_store"}'
+        values: '1x20'
+      - series: 'node_tgtd_orphan_target_info{job="node-exporter",k8s_node_name="storage-01",target_iqn="iqn.2010-10.org.openstack:volume-bbbb",volume_id="volume-bbbb",reason="stale_tgt_conf_missing_lv"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: node-tgtd-orphan-target-warning
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: node-tgtd-orphan-target-warning
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              k8s_node_name: storage-01
+              severity: warning
+              group_name: node-tgtd-health
+              node_hostname: storage-01
+              node: storage-01
+              device: storage-01
+            exp_annotations:
+              summary: 2 orphaned tgtd target(s) or stale config(s) on node storage-01
+              description: 2 orphaned tgtd target(s) or stale tgt config(s) detected on storage node storage-01. This warning alert fires after 5m.
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+      - eval_time: 14m
+        alertname: node-tgtd-orphan-target-root-critical
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: node-tgtd-orphan-target-root-critical
+        exp_alerts:
+          - exp_labels:
+              k8s_node_name: storage-01
+              severity: critical
+              group_name: node-tgtd-health
+              node_hostname: storage-01
+              node: storage-01
+              device: storage-01
+              root_cause: 'true'
+              correlation_key: node-tgtd-orphan-critical/storage-01
+              dispatch_delay_sec: '600'
+              dispatch_min_wait_sec: '90'
+            exp_annotations:
+              summary: 2 orphaned tgtd target(s) or stale config(s) on node storage-01
+              description: 2 orphaned tgtd target(s) or stale tgt config(s) detected on storage node storage-01. This critical alert fires after 15m.
+              expected_child_count: '2'
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+      - eval_time: 15m
+        alertname: node-tgtd-orphan-target-critical
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: node-tgtd-orphan-target-root-critical
+        exp_alerts:
+          - exp_labels:
+              k8s_node_name: storage-01
+              severity: critical
+              group_name: node-tgtd-health
+              node_hostname: storage-01
+              node: storage-01
+              device: storage-01
+              root_cause: 'true'
+              correlation_key: node-tgtd-orphan-critical/storage-01
+              dispatch_delay_sec: '600'
+              dispatch_min_wait_sec: '90'
+            exp_annotations:
+              summary: 2 orphaned tgtd target(s) or stale config(s) on node storage-01
+              description: 2 orphaned tgtd target(s) or stale tgt config(s) detected on storage node storage-01. This critical alert fires after 15m.
+              expected_child_count: '2'
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+      - eval_time: 16m
+        alertname: node-tgtd-orphan-target-critical
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              k8s_node_name: storage-01
+              target_iqn: iqn.2010-10.org.openstack:volume-aaaa
+              volume_id: volume-aaaa
+              reason: missing_backing_store
+              severity: critical
+              group_name: node-tgtd-health
+              node_hostname: storage-01
+              node: storage-01
+              correlation_key: node-tgtd-orphan-critical/storage-01
+              correlation_scope: per_path
+            exp_annotations:
+              summary: volume=volume-aaaa reason=missing_backing_store target=iqn.2010-10.org.openstack:volume-aaaa
+              description: Orphaned tgtd target on storage node storage-01 volume=volume-aaaa reason=missing_backing_store target=iqn.2010-10.org.openstack:volume-aaaa. This critical alert fires after 16m.
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+          - exp_labels:
+              job: node-exporter
+              k8s_node_name: storage-01
+              target_iqn: iqn.2010-10.org.openstack:volume-bbbb
+              volume_id: volume-bbbb
+              reason: stale_tgt_conf_missing_lv
+              severity: critical
+              group_name: node-tgtd-health
+              node_hostname: storage-01
+              node: storage-01
+              correlation_key: node-tgtd-orphan-critical/storage-01
+              correlation_scope: per_path
+            exp_annotations:
+              summary: volume=volume-bbbb reason=stale_tgt_conf_missing_lv target=iqn.2010-10.org.openstack:volume-bbbb
+              description: Orphaned tgtd target on storage node storage-01 volume=volume-bbbb reason=stale_tgt_conf_missing_lv target=iqn.2010-10.org.openstack:volume-bbbb. This critical alert fires after 16m.
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+
+  - name: tgtd teardown errors fire warning after 1m
+    interval: 1m
+    input_series:
+      - series: 'node_tgtd_teardown_errors_15m{job="node-exporter",k8s_node_name="storage-01"}'
+        values: '4x5'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: node-tgtd-teardown-errors-warning
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: node-tgtd-teardown-errors-warning
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              k8s_node_name: storage-01
+              severity: warning
+              group_name: node-tgtd-health
+              node_hostname: storage-01
+              node: storage-01
+            exp_annotations:
+              summary: tgtd teardown/nexus errors detected on node storage-01
+              description: Storage node storage-01 recorded 4 tgtd teardown/nexus error(s) in the last 15m. These errors can precede a tgtd crash. This warning alert fires after 1m.
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+
+  - name: tgtd restart counter increase fires immediate node-scoped root critical
+    interval: 1m
+    input_series:
+      - series: 'node_tgtd_restarts_total{job="node-exporter",k8s_node_name="storage-01"}'
+        values: '0x10 1x5'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: node-tgtd-restarted-critical
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: node-tgtd-restarted-critical
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              k8s_node_name: storage-01
+              severity: critical
+              group_name: node-tgtd-health
+              node_hostname: storage-01
+              affected_node: storage-01
+              node: storage-01
+              device: storage-01
+              correlation_key: node/storage-01
+              correlation_scope: node
+              root_cause: 'true'
+            exp_annotations:
+              summary: tgt.service restarted on node storage-01
+              description: The tgtd service (tgt.service) restarted on storage node storage-01 within the last 15m (NRestarts increased by 1).
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+
+  - name: tgtd service inactive fires node-scoped root critical after 2m
+    interval: 1m
+    input_series:
+      - series: 'node_tgtd_service_active{job="node-exporter",k8s_node_name="storage-01"}'
+        values: '0x5'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: node-tgtd-service-down-critical
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: node-tgtd-service-down-critical
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              k8s_node_name: storage-01
+              severity: critical
+              group_name: node-tgtd-health
+              node_hostname: storage-01
+              affected_node: storage-01
+              node: storage-01
+              device: storage-01
+              correlation_key: node/storage-01
+              correlation_scope: node
+              root_cause: 'true'
+            exp_annotations:
+              summary: tgtd service is not active on node storage-01
+              description: The iSCSI target daemon (tgt.service) is inactive on storage node storage-01. This critical alert fires after 2m.
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url
+
+  - name: tgtd exporter scrape failure fires warning after 15m
+    interval: 1m
+    input_series:
+      - series: 'node_tgtd_exporter_scrape_success{job="node-exporter",k8s_node_name="storage-01"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: node-tgtd-exporter-scrape-error-warning
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: node-tgtd-exporter-scrape-error-warning
+        exp_alerts:
+          - exp_labels:
+              job: node-exporter
+              k8s_node_name: storage-01
+              severity: warning
+              group_name: node-tgtd-health
+              node_hostname: storage-01
+              node: storage-01
+            exp_annotations:
+              summary: tgtd health exporter scrape failing on node storage-01
+              description: tgtd_health_exporter.py failed or timed out on storage node storage-01 (possible deadlocked tgtd or tgtadm). tgtd health and orphan target alerts may be blind on this node until the exporter recovers. This warning alert fires after 15m.
+              runbook_url: default_runbook_url
+              dashboard_url: default_dashboard_url

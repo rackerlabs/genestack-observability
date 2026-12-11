@@ -1,0 +1,197 @@
+additionalPrometheusRulesMap:
+  node-iscsi-sessions:
+    groups:
+    - name: node-iscsi-sessions
+      rules:
+
+      # WARNING (NOT sent to poundcake)
+      # Alertmanager routes severity=warning to all_alerts_receiver and
+      # msteams_config only. Poundcake receiver requires severity=critical.
+      # Kept for visibility in Grafana/msteams - no CORE ticket created.
+      # No correlation labels needed - poundcake never receives this alert.
+      - alert: node-iscsi-orphan-session-warning
+        expr: |
+          (
+            node_iscsi_unhealthy_sessions{job="node-exporter"} > 0
+          )
+          or
+          (
+            node_iscsi_orphan_login_rejected_5m{job="node-exporter"} > 10
+          )
+        for: 5m
+        labels:
+          severity: warning
+          group_name: node-iscsi-sessions
+          node_hostname: '{{ $labels.k8s_node_name }}'
+          node: '{{ $labels.k8s_node_name }}'
+          device: '{{ $labels.k8s_node_name }}'
+        annotations:
+          summary: >-
+            Unhealthy iSCSI sessions or orphan login rejections on node
+            {{ $labels.k8s_node_name }}
+          description: >-
+            Node {{ $labels.k8s_node_name }} has unhealthy iSCSI sessions or
+            excessive orphan login rejections (value={{ $value }}). This
+            warning alert fires after 5m.
+          runbook_url: default_runbook_url
+          dashboard_url: default_dashboard_url
+
+      # ROOT CRITICAL (1 per node - creates 1 CORE ticket)
+      # count by (k8s_node_name) -> 1 series per node -> 1 fingerprint
+      # -> 1 Order -> 1 CORE ticket regardless of how many sessions are unhealthy.
+      #
+      # LABELS (static - safe for Prometheus fingerprinting):
+      #   dispatch_delay_sec:     max grace backstop (600s = 10 min)
+      #   dispatch_min_wait_sec:  mandatory minimum wait before checking
+      #                           children (90s = 60s delta + 30s group_wait)
+      #   root_cause: 'true'      -> poundcake creates parent Order
+      #   correlation_key         -> links root to per-session children
+      #
+      # ANNOTATIONS (dynamic - captured at fire time, NOT in fingerprint):
+      #   expected_child_count: '{{ $value }}'
+      #     MUST be annotation, NOT label. $value = count of unhealthy sessions
+      #     and can fluctuate between Prometheus evaluations. If placed in
+      #     labels, a fluctuation changes the fingerprint -> Prometheus treats
+      #     it as a new alert -> for: timer resets -> alert may never fire or
+      #     fire multiple times.
+      - alert: node-iscsi-orphan-session-root-critical
+        expr: |
+          count by (k8s_node_name) (
+            max by (k8s_node_name, target_iqn, portal_ip, sid) (
+              node_iscsi_session_unhealthy{job="node-exporter"} == 1
+            )
+          ) > 0
+        for: 15m
+        labels:
+          severity: critical
+          group_name: node-iscsi-sessions
+          node_hostname: '{{ $labels.k8s_node_name }}'
+          node: '{{ $labels.k8s_node_name }}'
+          device: '{{ $labels.k8s_node_name }}'
+          root_cause: 'true'
+          correlation_key: 'node-iscsi-orphan-critical/{{ $labels.k8s_node_name }}'
+          dispatch_delay_sec: '600'
+          dispatch_min_wait_sec: '90'
+        annotations:
+          summary: >-
+            {{ $value }} unhealthy/orphaned iSCSI session(s) on node
+            {{ $labels.k8s_node_name }}
+          description: >-
+            {{ $value }} unhealthy or orphaned iSCSI session(s) detected on
+            node {{ $labels.k8s_node_name }}. This critical alert fires after
+            15m.
+          expected_child_count: '{{ $value }}'
+          runbook_url: default_runbook_url
+          dashboard_url: default_dashboard_url
+
+      # PER-SESSION CRITICAL (child - 0 new tickets)
+      # Fires at for: 16m - AFTER root critical (for: 15m).
+      # Root Order already exists in poundcake when children arrive.
+      # correlation_key matches root -> attaches as child alert under the root
+      # Order -> 0 new tickets created.
+      #
+      # Aggregates with max by (k8s_node_name, target_iqn, portal_ip, sid) to
+      # strip volatile session_state/conn_state labels that cycle during
+      # iscsid reconnect loops so the for: 16m timer does not reset.
+      #
+      # No dispatch_delay_sec - per-session children are never dispatched
+      # independently; they only attach to the root Order.
+      - alert: node-iscsi-orphan-session-critical
+        expr: |
+          max by (k8s_node_name, target_iqn, portal_ip, sid) (
+            node_iscsi_session_unhealthy{job="node-exporter"} == 1
+          )
+        for: 16m
+        labels:
+          severity: critical
+          group_name: node-iscsi-sessions
+          node_hostname: '{{ $labels.k8s_node_name }}'
+          node: '{{ $labels.k8s_node_name }}'
+          correlation_key: 'node-iscsi-orphan-critical/{{ $labels.k8s_node_name }}'
+          correlation_scope: per_path
+        annotations:
+          summary: >-
+            portal={{ $labels.portal_ip }}
+            sid={{ $labels.sid }}
+            target={{ $labels.target_iqn }}
+          description: >-
+            Unhealthy iSCSI session on node {{ $labels.k8s_node_name }}
+            portal={{ $labels.portal_ip }}
+            sid={{ $labels.sid }}
+            target={{ $labels.target_iqn }}.
+            Run iscsiadm -m session -P 3 or inspect
+            node_iscsi_session_unhealthy for live session/connection state.
+            This critical alert fires after 16m.
+          runbook_url: default_runbook_url
+          dashboard_url: default_dashboard_url
+
+      # CONNECTION ERRORS WARNING (NOT sent to poundcake)
+      # Alertmanager routes severity=warning to Grafana/msteams only.
+      # Captures early TCP close (1020) and NOP timeout (1022) bursts.
+      - alert: node-iscsi-conn-errors-warning
+        expr: node_iscsi_conn_errors_5m{job="node-exporter",error_code=~"1020|1022"} > 0
+        for: 1m
+        labels:
+          severity: warning
+          group_name: node-iscsi-sessions
+          node_hostname: '{{ $labels.k8s_node_name }}'
+          node: '{{ $labels.k8s_node_name }}'
+        annotations:
+          summary: >-
+            iSCSI connection errors (code {{ $labels.error_code }}) on node
+            {{ $labels.k8s_node_name }}
+          description: >-
+            Node {{ $labels.k8s_node_name }} recorded {{ $value }} iSCSI
+            connection error(s) with error_code={{ $labels.error_code }}
+            (1020=TCP close, 1022=NOP timeout) in the last 5m. This warning
+            alert fires after 1m.
+          runbook_url: default_runbook_url
+          dashboard_url: default_dashboard_url
+
+      # NODE-SCOPED ROOT CRITICAL (sent to poundcake)
+      # iscsid daemon inactive on compute node -> node-scoped root cause.
+      - alert: node-iscsid-service-down-critical
+        expr: node_iscsid_service_active{job="node-exporter"} == 0
+        for: 5m
+        labels:
+          severity: critical
+          group_name: node-iscsi-sessions
+          node_hostname: '{{ $labels.k8s_node_name }}'
+          affected_node: '{{ $labels.k8s_node_name }}'
+          node: '{{ $labels.k8s_node_name }}'
+          device: '{{ $labels.k8s_node_name }}'
+          correlation_key: 'node/{{ $labels.k8s_node_name }}'
+          correlation_scope: node
+          root_cause: 'true'
+        annotations:
+          summary: >-
+            iscsid service is not active on node {{ $labels.k8s_node_name }}
+          description: >-
+            The open-iscsi daemon (iscsid) is inactive on compute node
+            {{ $labels.k8s_node_name }}. This critical alert fires after 5m.
+          runbook_url: default_runbook_url
+          dashboard_url: default_dashboard_url
+
+      # EXPORTER SCRAPE ERROR WARNING (NOT sent to poundcake)
+      # Alertmanager routes severity=warning to Grafana/msteams only.
+      # Alerts when iscsi_session_exporter.py repeatedly fails or times out
+      # (e.g. hung iscsiadm/systemctl/journalctl), leaving orphan alerts blind.
+      - alert: node-iscsi-exporter-scrape-error-warning
+        expr: node_iscsi_exporter_scrape_success{job="node-exporter"} == 0
+        for: 15m
+        labels:
+          severity: warning
+          group_name: node-iscsi-sessions
+          node_hostname: '{{ $labels.k8s_node_name }}'
+          node: '{{ $labels.k8s_node_name }}'
+        annotations:
+          summary: >-
+            iSCSI session exporter scrape failing on node
+            {{ $labels.k8s_node_name }}
+          description: >-
+            iscsi_session_exporter.py failed or timed out on node
+            {{ $labels.k8s_node_name }} (possible hung iscsiadm, systemctl, or
+            journalctl). iSCSI orphan session alerts may be blind on this node
+            until the exporter recovers. This warning alert fires after 15m.
+          runbook_url: default_runbook_url
+          dashboard_url: default_dashboard_url

@@ -1,0 +1,203 @@
+additionalPrometheusRulesMap:
+  node-tgtd-health:
+    groups:
+    - name: node-tgtd-health
+      rules:
+
+      # WARNING (NOT sent to poundcake)
+      # Alertmanager routes severity=warning to all_alerts_receiver and
+      # msteams_config only. Poundcake receiver requires severity=critical.
+      # Kept for visibility in Grafana/msteams - no CORE ticket created.
+      # No correlation labels needed - poundcake never receives this alert.
+      - alert: node-tgtd-orphan-target-warning
+        expr: node_tgtd_orphan_targets{job="node-exporter"} > 0
+        for: 5m
+        labels:
+          severity: warning
+          group_name: node-tgtd-health
+          node_hostname: '{{ $labels.k8s_node_name }}'
+          node: '{{ $labels.k8s_node_name }}'
+          device: '{{ $labels.k8s_node_name }}'
+        annotations:
+          summary: >-
+            {{ $value }} orphaned tgtd target(s) or stale config(s) on node
+            {{ $labels.k8s_node_name }}
+          description: >-
+            {{ $value }} orphaned tgtd target(s) or stale tgt config(s)
+            detected on storage node {{ $labels.k8s_node_name }}. This warning
+            alert fires after 5m.
+          runbook_url: default_runbook_url
+          dashboard_url: default_dashboard_url
+
+      # ROOT CRITICAL (1 per node - creates 1 CORE ticket)
+      # count by (k8s_node_name) -> 1 series per node -> 1 fingerprint
+      # -> 1 Order -> 1 CORE ticket regardless of how many targets are orphaned.
+      #
+      # LABELS (static - safe for Prometheus fingerprinting):
+      #   dispatch_delay_sec:     max grace backstop (600s = 10 min)
+      #   dispatch_min_wait_sec:  mandatory minimum wait before checking
+      #                           children (90s = 60s delta + 30s group_wait)
+      #   root_cause: 'true'      -> poundcake creates parent Order
+      #   correlation_key         -> links root to per-target children
+      #
+      # ANNOTATIONS (dynamic - captured at fire time, NOT in fingerprint):
+      #   expected_child_count: '{{ $value }}'
+      #     MUST be annotation, NOT label. $value = count of orphaned targets
+      #     and can fluctuate between Prometheus evaluations. If placed in
+      #     labels, a fluctuation changes the fingerprint -> Prometheus treats
+      #     it as a new alert -> for: timer resets -> alert may never fire or
+      #     fire multiple times.
+      - alert: node-tgtd-orphan-target-root-critical
+        expr: |
+          count by (k8s_node_name) (
+            node_tgtd_orphan_target_info{job="node-exporter"} == 1
+          ) > 0
+        for: 15m
+        labels:
+          severity: critical
+          group_name: node-tgtd-health
+          node_hostname: '{{ $labels.k8s_node_name }}'
+          node: '{{ $labels.k8s_node_name }}'
+          device: '{{ $labels.k8s_node_name }}'
+          root_cause: 'true'
+          correlation_key: 'node-tgtd-orphan-critical/{{ $labels.k8s_node_name }}'
+          dispatch_delay_sec: '600'
+          dispatch_min_wait_sec: '90'
+        annotations:
+          summary: >-
+            {{ $value }} orphaned tgtd target(s) or stale config(s) on node
+            {{ $labels.k8s_node_name }}
+          description: >-
+            {{ $value }} orphaned tgtd target(s) or stale tgt config(s)
+            detected on storage node {{ $labels.k8s_node_name }}. This
+            critical alert fires after 15m.
+          expected_child_count: '{{ $value }}'
+          runbook_url: default_runbook_url
+          dashboard_url: default_dashboard_url
+
+      # PER-TARGET CRITICAL (child - 0 new tickets)
+      # Fires at for: 16m - AFTER root critical (for: 15m).
+      # Root Order already exists in poundcake when children arrive.
+      # correlation_key matches root -> attaches as child alert under the root
+      # Order -> 0 new tickets created.
+      #
+      # No dispatch_delay_sec - per-target children are never dispatched
+      # independently; they only attach to the root Order.
+      - alert: node-tgtd-orphan-target-critical
+        expr: node_tgtd_orphan_target_info{job="node-exporter"} == 1
+        for: 16m
+        labels:
+          severity: critical
+          group_name: node-tgtd-health
+          node_hostname: '{{ $labels.k8s_node_name }}'
+          node: '{{ $labels.k8s_node_name }}'
+          correlation_key: 'node-tgtd-orphan-critical/{{ $labels.k8s_node_name }}'
+          correlation_scope: per_path
+        annotations:
+          summary: >-
+            volume={{ $labels.volume_id }}
+            reason={{ $labels.reason }}
+            target={{ $labels.target_iqn }}
+          description: >-
+            Orphaned tgtd target on storage node {{ $labels.k8s_node_name }}
+            volume={{ $labels.volume_id }}
+            reason={{ $labels.reason }}
+            target={{ $labels.target_iqn }}.
+            This critical alert fires after 16m.
+          runbook_url: default_runbook_url
+          dashboard_url: default_dashboard_url
+
+      # TEARDOWN ERRORS WARNING (NOT sent to poundcake)
+      # Alertmanager routes severity=warning to Grafana/msteams only.
+      # Captures pre-crash tgtd teardown/nexus errors in the last 15m.
+      - alert: node-tgtd-teardown-errors-warning
+        expr: node_tgtd_teardown_errors_15m{job="node-exporter"} > 0
+        for: 1m
+        labels:
+          severity: warning
+          group_name: node-tgtd-health
+          node_hostname: '{{ $labels.k8s_node_name }}'
+          node: '{{ $labels.k8s_node_name }}'
+        annotations:
+          summary: >-
+            tgtd teardown/nexus errors detected on node
+            {{ $labels.k8s_node_name }}
+          description: >-
+            Storage node {{ $labels.k8s_node_name }} recorded {{ $value }} tgtd
+            teardown/nexus error(s) in the last 15m. These errors can precede a
+            tgtd crash. This warning alert fires after 1m.
+          runbook_url: default_runbook_url
+          dashboard_url: default_dashboard_url
+
+      # NODE-SCOPED ROOT CRITICAL (sent to poundcake)
+      # tgt.service restarted on storage node -> immediate node-scoped root cause.
+      - alert: node-tgtd-restarted-critical
+        expr: increase(node_tgtd_restarts_total{job="node-exporter"}[15m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          group_name: node-tgtd-health
+          node_hostname: '{{ $labels.k8s_node_name }}'
+          affected_node: '{{ $labels.k8s_node_name }}'
+          node: '{{ $labels.k8s_node_name }}'
+          device: '{{ $labels.k8s_node_name }}'
+          correlation_key: 'node/{{ $labels.k8s_node_name }}'
+          correlation_scope: node
+          root_cause: 'true'
+        annotations:
+          summary: >-
+            tgt.service restarted on node {{ $labels.k8s_node_name }}
+          description: >-
+            The tgtd service (tgt.service) restarted on storage node
+            {{ $labels.k8s_node_name }} within the last 15m (NRestarts
+            increased by {{ printf "%.0f" $value }}).
+          runbook_url: default_runbook_url
+          dashboard_url: default_dashboard_url
+
+      # NODE-SCOPED ROOT CRITICAL (sent to poundcake)
+      # tgt.service inactive on storage node -> node-scoped root cause.
+      - alert: node-tgtd-service-down-critical
+        expr: node_tgtd_service_active{job="node-exporter"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          group_name: node-tgtd-health
+          node_hostname: '{{ $labels.k8s_node_name }}'
+          affected_node: '{{ $labels.k8s_node_name }}'
+          node: '{{ $labels.k8s_node_name }}'
+          device: '{{ $labels.k8s_node_name }}'
+          correlation_key: 'node/{{ $labels.k8s_node_name }}'
+          correlation_scope: node
+          root_cause: 'true'
+        annotations:
+          summary: >-
+            tgtd service is not active on node {{ $labels.k8s_node_name }}
+          description: >-
+            The iSCSI target daemon (tgt.service) is inactive on storage node
+            {{ $labels.k8s_node_name }}. This critical alert fires after 2m.
+          runbook_url: default_runbook_url
+          dashboard_url: default_dashboard_url
+
+      # EXPORTER SCRAPE ERROR WARNING (NOT sent to poundcake)
+      # Alertmanager routes severity=warning to Grafana/msteams only.
+      # Alerts when tgtd_health_exporter.py repeatedly fails or times out
+      # (e.g. deadlocked tgtd or hung tgtadm), leaving tgtd alerts blind.
+      - alert: node-tgtd-exporter-scrape-error-warning
+        expr: node_tgtd_exporter_scrape_success{job="node-exporter"} == 0
+        for: 15m
+        labels:
+          severity: warning
+          group_name: node-tgtd-health
+          node_hostname: '{{ $labels.k8s_node_name }}'
+          node: '{{ $labels.k8s_node_name }}'
+        annotations:
+          summary: >-
+            tgtd health exporter scrape failing on node
+            {{ $labels.k8s_node_name }}
+          description: >-
+            tgtd_health_exporter.py failed or timed out on storage node
+            {{ $labels.k8s_node_name }} (possible deadlocked tgtd or tgtadm).
+            tgtd health and orphan target alerts may be blind on this node
+            until the exporter recovers. This warning alert fires after 15m.
+          runbook_url: default_runbook_url
+          dashboard_url: default_dashboard_url
