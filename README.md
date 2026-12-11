@@ -9,6 +9,7 @@ This repository owns the observability-specific Helm/Kustomize configuration, se
 - [Deploy Genestack Observability on an Overseer](docs/genestack-observability-deployment.md)
 - [Alerting and Recording Rules](docs/genestack-observability-alerts-and-rules.md)
 - [F5 BIG-IP HA Monitoring](docs/f5-bigip-ha-monitoring.md)
+- [iSCSI Session and `tgtd` Health Monitoring](docs/iscsi-tgtd-health-monitoring.md)
 - [Genestack documentation](https://docs.rackspacecloud.com/)
 - [Genestack repository](https://github.com/rackerlabs/genestack)
 
