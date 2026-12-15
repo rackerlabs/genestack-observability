@@ -770,15 +770,6 @@ This updates the observability checkout, synchronizes submodules, preserves
 existing site-owned service configuration, reconciles integration links and
 routes, and then runs the unified installer.
 
-Grafana uses the Grafana Community chart repository. To select chart version
-`11.6.1` for a deployment, set `charts.grafana` in
-`/etc/genestack/helm-chart-versions.yaml`. If a values file under
-`/etc/genestack/helm-configs/observability/grafana/` overrides `image.tag`,
-set it to `12.4.17`. If that directory contains a `chart.repo_url` override
-for the public chart repository, set it to
-`https://grafana-community.github.io/helm-charts`. Bootstrap preserves these
-site settings.
-
 For manual repository-only maintenance:
 
 ```bash
@@ -819,6 +810,66 @@ needed:
 /opt/genestack-observability/bin/install-grafana.sh
 /opt/genestack-observability/bin/install-opentelemetry-kube-stack.sh
 ```
+
+### Upgrading Grafana with site overrides
+
+The Grafana installer reads the deployment chart version from
+`/etc/genestack/helm-chart-versions.yaml`, the shared site file for Genestack
+and observability charts. Bootstrap seeds a missing site file from
+`/opt/genestack/helm-chart-versions.yaml` and preserves an existing site file.
+Edit only the Grafana entry and keep the other chart pins.
+
+1. Set `charts.grafana` in `/etc/genestack/helm-chart-versions.yaml` to
+   `11.6.1`. Keep the version unquoted because the installer reads the scalar
+   as text.
+
+   ```yaml
+   charts:
+     grafana: 11.6.1
+   ```
+
+2. Add
+   `/etc/genestack/helm-configs/observability/grafana/00-chart-repository.yaml`
+   with the Grafana Community repository settings.
+
+   ```yaml
+   chart:
+     repo_name: grafana-community
+     repo_url: https://grafana-community.github.io/helm-charts
+     service_name: grafana
+   ```
+
+   The installer reads all three repository settings from the first
+   lexicographically sorted `*.yaml` file in this directory. If your site
+   already has a file that sorts first, put these settings there.
+
+3. Set the Grafana image tag in the site's Grafana values. On zain-hyper this
+   is `/etc/genestack/helm-configs/observability/grafana/zz-zain-hyper.yaml`.
+   Helm applies base values, global overrides, and then site Grafana values
+   in filename order. Set the tag in the last file that defines `image.tag`.
+
+   ```yaml
+   image:
+     tag: "12.4.17"
+   ```
+
+   Merge the tag into the existing values file so its database and persistence
+   settings are retained. On zain-hyper the upgrade kept the existing SQLite
+   database and its `grafana` persistent volume claim.
+
+4. Run the Grafana installer on the overseer.
+
+   ```bash
+   /opt/genestack-observability/bin/install-grafana.sh --atomic --wait --timeout 6m
+   helm -n monitoring list --filter '^grafana$'
+   kubectl -n monitoring rollout status deployment/grafana
+   ```
+
+   Check for chart `grafana-11.6.1` in the Helm output and version `12.4.17`
+   with database status `ok` at `/api/health` on the site's Grafana URL. The
+   chart's `APP VERSION` column reports chart metadata. Sign in to confirm the
+   provisioned dashboards are present, then query `up` in Explore using the
+   Prometheus data source.
 
 ## Verification
 
