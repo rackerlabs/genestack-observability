@@ -5,4 +5,5 @@ resources:
   - mariadb-monitoring-user-grant.yaml
   - rabbitmq-monitoring-user-create.yaml
   - rabbitmq-monitoring-user-grant.yaml
+  - skyline-memcached-exporter.yaml
   - all.yaml

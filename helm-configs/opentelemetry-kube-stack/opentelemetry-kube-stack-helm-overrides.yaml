@@ -1105,6 +1105,56 @@ collectors:
 
     config:
       receivers:
+        prometheus/skyline:
+          config:
+            scrape_configs:
+              - job_name: skyline-rabbitmq
+                scrape_interval: 30s
+                kubernetes_sd_configs:
+                  - role: pod
+                    namespaces:
+                      names: [openstack]
+                    selectors:
+                      - role: pod
+                        label: app.kubernetes.io/name=rabbitmq
+                relabel_configs:
+                  - source_labels: [__meta_kubernetes_pod_phase, __meta_kubernetes_pod_container_port_name]
+                    regex: Running;prometheus
+                    action: keep
+                  # Match RabbitMQ's node name in the existing management receiver.
+                  - source_labels: [__meta_kubernetes_pod_name, __meta_kubernetes_namespace]
+                    regex: '([^;]+);([^;]+)'
+                    target_label: rabbitmq_node_name
+                    replacement: 'rabbit@$${1}.rabbitmq-nodes.$${2}'
+                metric_relabel_configs:
+                  - source_labels: [__name__, table]
+                    regex: '(rabbitmq_connections_opened_total|rabbitmq_channels);|erlang_mnesia_tablewise_size;rabbit_exchange'
+                    action: keep
+              - job_name: skyline-memcached
+                scrape_interval: 30s
+                metrics_path: /scrape
+                kubernetes_sd_configs:
+                  - role: pod
+                    namespaces:
+                      names: [openstack]
+                    selectors:
+                      - role: pod
+                        label: app.kubernetes.io/name=memcached,app.kubernetes.io/component=server
+                relabel_configs:
+                  - source_labels: [__meta_kubernetes_pod_phase, __meta_kubernetes_pod_container_port_number]
+                    regex: Running;11211
+                    action: keep
+                  - source_labels: [__address__]
+                    target_label: __param_target
+                  - source_labels: [__meta_kubernetes_pod_name]
+                    target_label: instance
+                  - target_label: __address__
+                    replacement: skyline-memcached-exporter:9150
+                metric_relabel_configs:
+                  - source_labels: [__name__]
+                    regex: 'memcached_(current_connections|read_bytes_total|written_bytes_total|items_total|slab_items_evicted_unfetched_total)'
+                    action: keep
+
         receiver_creator/memcached:
           watch_observers:
             - k8s_observer
@@ -1791,6 +1841,7 @@ collectors:
                 - set(attributes["memcached_endpoint"], resource.attributes["memcached_endpoint"])
                 - set(attributes["namespace"], resource.attributes["k8s.namespace.name"])
                 - set(attributes["pod"], resource.attributes["k8s.pod.name"])
+                - set(attributes["instance"], resource.attributes["memcached_server"]) where metric.name == "memcached.connections.total"
 
         # Project the redis receiver_creator resource attributes onto the
         # datapoints so the Redis dashboards can filter on the short `namespace`
@@ -1870,6 +1921,14 @@ collectors:
             exporters:
               - prometheusremotewrite
               - debug
+          metrics/skyline:
+            receivers:
+              - prometheus/skyline
+            processors:
+              - memory_limiter
+              - batch
+            exporters:
+              - prometheusremotewrite
 
 clusterRole:
   enabled: true
