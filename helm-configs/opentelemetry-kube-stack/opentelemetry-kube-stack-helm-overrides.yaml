@@ -1105,6 +1105,32 @@ collectors:
 
     config:
       receivers:
+        prometheus/skyline:
+          config:
+            scrape_configs:
+              - job_name: skyline-rabbitmq
+                scrape_interval: 30s
+                kubernetes_sd_configs:
+                  - role: pod
+                    namespaces:
+                      names: [openstack]
+                    selectors:
+                      - role: pod
+                        label: app.kubernetes.io/name=rabbitmq
+                relabel_configs:
+                  - source_labels: [__meta_kubernetes_pod_phase, __meta_kubernetes_pod_container_port_name]
+                    regex: Running;prometheus
+                    action: keep
+                  # Match RabbitMQ's node name in the existing management receiver.
+                  - source_labels: [__meta_kubernetes_pod_name, __meta_kubernetes_namespace]
+                    regex: '([^;]+);([^;]+)'
+                    target_label: rabbitmq_node_name
+                    replacement: 'rabbit@$${1}.rabbitmq-nodes.$${2}'
+                metric_relabel_configs:
+                  - source_labels: [__name__, table]
+                    regex: '(rabbitmq_connections_opened_total|rabbitmq_channels);|erlang_mnesia_tablewise_size;rabbit_exchange'
+                    action: keep
+
         receiver_creator/memcached:
           watch_observers:
             - k8s_observer
@@ -1272,6 +1298,8 @@ collectors:
             mysql.connection.errors:
               enabled: true
             mysql.commands:
+              enabled: true
+            mysql.query.slow.count:
               enabled: true
             mysql.buffer_pool.usage:
               enabled: true
@@ -1791,6 +1819,8 @@ collectors:
                 - set(attributes["memcached_endpoint"], resource.attributes["memcached_endpoint"])
                 - set(attributes["namespace"], resource.attributes["k8s.namespace.name"])
                 - set(attributes["pod"], resource.attributes["k8s.pod.name"])
+                # Skyline uses the same instance label for discovery and each Memcached panel.
+                - set(attributes["instance"], resource.attributes["memcached_server"]) where resource.attributes["memcached_server"] != nil
 
         # Project the redis receiver_creator resource attributes onto the
         # datapoints so the Redis dashboards can filter on the short `namespace`
@@ -1870,6 +1900,14 @@ collectors:
             exporters:
               - prometheusremotewrite
               - debug
+          metrics/skyline:
+            receivers:
+              - prometheus/skyline
+            processors:
+              - memory_limiter
+              - batch
+            exporters:
+              - prometheusremotewrite
 
 clusterRole:
   enabled: true

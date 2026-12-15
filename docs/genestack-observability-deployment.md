@@ -374,6 +374,24 @@ The unified installer maps components to implementations in
 `install-lokitool.sh` is a dependency installer and is not represented as a
 service component.
 
+### Skyline Monitor Center
+
+The OpenTelemetry MySQL receiver collects MariaDB metrics from the internal
+service endpoint. The Slow Query card and chart in Skyline use
+`mysql_query_slow_count_total`, which comes from the receiver's
+`mysql.query.slow.count` metric.
+
+The OpenTelemetry stack collects Memcache and RabbitMQ metrics for Skyline.
+The deployment collector discovers the service pods in the `openstack`
+namespace. It scrapes RabbitMQ's native Prometheus endpoint and uses an internal
+Memcache exporter for the metrics Skyline expects, including per-slab evictions
+of items that were never fetched.
+
+RabbitMQ's **Total Exchanges** card requires the native Mnesia
+`rabbit_exchange` table metric. It can be empty on clusters that use Khepri.
+Skyline's **Connected Threads** and **Items in Cache** panels use the cumulative
+counts for connections opened and items stored, respectively.
+
 ## Bootstrap
 
 The canonical first-run command is:
