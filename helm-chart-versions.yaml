@@ -1,7 +1,7 @@
 ---
 charts:
   barbican-exporter: 0.1.0
-  grafana: 10.1.0
+  grafana: 11.6.1
   kube-prometheus-stack: 78.3.0
   loki: 6.52.0
   opentelemetry-kube-stack: 0.13.1

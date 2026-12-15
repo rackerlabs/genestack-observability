@@ -40,8 +40,8 @@ jobs:
             --create-namespace \
             --namespace=monitoring \
             --timeout 120m \
-            -f ${{ github.workspace }}/base-helm-configs/loki/loki-helm-minio-overrides.yaml.example \
-            --post-renderer ${{ github.workspace }}/base-kustomize/kustomize.sh \
+            -f ${{ github.workspace }}/helm-configs/loki/loki-helm-minio-overrides.yaml.example \
+            --post-renderer ${{ github.workspace }}/kustomize/kustomize.sh \
             --post-renderer-args loki/${{ matrix.overlays }} > /tmp/rendered.yaml
       - name: Return helm Build
         uses: actions/upload-artifact@v4
