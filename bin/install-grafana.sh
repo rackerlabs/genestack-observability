@@ -12,8 +12,8 @@ SERVICE_NAMESPACE="monitoring"
 source "$(dirname "$0")/monitoring-common.sh"
 
 # Helm
-HELM_REPO_NAME_DEFAULT="grafana"
-HELM_REPO_URL_DEFAULT="https://grafana.github.io/helm-charts"
+HELM_REPO_NAME_DEFAULT="grafana-community"
+HELM_REPO_URL_DEFAULT="https://grafana-community.github.io/helm-charts"
 
 # Base directories provided by the environment
 GENESTACK_BASE_DIR="${GENESTACK_BASE_DIR:-/opt/genestack}"

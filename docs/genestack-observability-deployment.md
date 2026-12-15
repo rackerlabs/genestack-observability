@@ -770,6 +770,13 @@ This updates the observability checkout, synchronizes submodules, preserves
 existing site-owned service configuration, reconciles integration links and
 routes, and then runs the unified installer.
 
+Grafana uses the Grafana Community chart repository. For an existing site,
+set `charts.grafana` to `11.6.1` in `/etc/genestack/helm-chart-versions.yaml`
+and update any site `image.tag` override for Grafana to `12.4.17`. If the
+site explicitly overrides `chart.repo_url`, use
+`https://grafana-community.github.io/helm-charts` for the community chart.
+Bootstrap preserves these site settings.
+
 For manual repository-only maintenance:
 
 ```bash
