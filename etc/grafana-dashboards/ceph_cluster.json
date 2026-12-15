@@ -1074,7 +1074,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "avg(ceph_osd_numpg{job=\"$job\"})",
+          "expr": "avg(ceph_osd_numpg{job=\"$exporter_job\"})",
           "format": "time_series",
           "interval": "$interval",
           "intervalFactor": 1,
@@ -1083,7 +1083,7 @@
           "step": 300
         }
       ],
-      "title": "Agerage PGs per OSD",
+      "title": "Average PGs per OSD",
       "type": "stat"
     },
     {
@@ -1336,7 +1336,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(increase(ceph_paxos_refresh_latency_sum{job=\"$job\"}[1m]))/clamp_min(sum(increase(ceph_paxos_refresh_latency_count{job=\"$job\"}[1m])),1)",
+          "expr": "sum(rate(ceph_paxos_refresh_latency_sum{job=\"$exporter_job\"}[$__rate_interval])) / (sum(rate(ceph_paxos_refresh_latency_count{job=\"$exporter_job\"}[$__rate_interval])) > 0)",
           "format": "time_series",
           "interval": "$interval",
           "intervalFactor": 1,
@@ -1346,7 +1346,8 @@
         }
       ],
       "title": "Average Monitor Latency",
-      "type": "stat"
+      "type": "stat",
+      "description": "Average Paxos refresh latency across Ceph monitors during the rate window."
     },
     {
       "collapsed": false,
@@ -1586,7 +1587,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(ceph_osd_op_r{job=\"$job\"}[$interval]))",
+          "expr": "sum(rate(ceph_osd_op_r{job=\"$exporter_job\"}[$__rate_interval]))",
           "format": "time_series",
           "interval": "$interval",
           "intervalFactor": 1,
@@ -1599,7 +1600,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(ceph_osd_op_w{job=\"$job\"}[$interval]))",
+          "expr": "sum(rate(ceph_osd_op_w{job=\"$exporter_job\"}[$__rate_interval]))",
           "format": "time_series",
           "interval": "$interval",
           "intervalFactor": 1,
@@ -1612,10 +1613,10 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(ceph_osd_op_rw{job=\"$job\"}[$interval]))",
+          "expr": "sum(rate(ceph_osd_op_rw{job=\"$exporter_job\"}[$__rate_interval]))",
           "format": "time_series",
           "intervalFactor": 1,
-          "legendFormat": "overwrite",
+          "legendFormat": "read/write",
           "refId": "C"
         }
       ],
@@ -1715,7 +1716,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(irate(ceph_osd_op_r_out_bytes{job=\"$job\"}[$interval]))",
+          "expr": "sum(rate(ceph_osd_op_r_out_bytes{job=\"$exporter_job\"}[$__rate_interval]))",
           "format": "time_series",
           "interval": "$interval",
           "intervalFactor": 1,
@@ -1728,24 +1729,13 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(irate(ceph_osd_op_w_in_bytes{job=\"$job\"}[$interval]))",
+          "expr": "sum(rate(ceph_osd_op_w_in_bytes{job=\"$exporter_job\"}[$__rate_interval]))",
           "format": "time_series",
           "interval": "$interval",
           "intervalFactor": 1,
           "legendFormat": "write",
           "refId": "B",
           "step": 300
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "sum(irate(ceph_osd_op_rw_in_bytes{job=\"$job\"}[$interval]))",
-          "format": "time_series",
-          "intervalFactor": 1,
-          "legendFormat": "overwrite",
-          "refId": "C"
         }
       ],
       "thresholds": [],
@@ -1765,7 +1755,7 @@
       },
       "yaxes": [
         {
-          "format": "decbytes",
+          "format": "Bps",
           "logBase": 1,
           "min": 0,
           "show": true
@@ -1866,7 +1856,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "1000*sum(increase(ceph_osd_op_r_latency_sum{job=\"$job\"}[1m]))/clamp_min(sum(increase(ceph_osd_op_r_latency_count{job=\"$job\"}[1m])),1)",
+          "expr": "1000 * sum(rate(ceph_osd_op_r_latency_sum{job=\"$exporter_job\"}[$__rate_interval])) / (sum(rate(ceph_osd_op_r_latency_count{job=\"$exporter_job\"}[$__rate_interval])) > 0)",
           "format": "time_series",
           "interval": "$interval",
           "intervalFactor": 2,
@@ -1880,7 +1870,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "1000*sum(increase(ceph_osd_op_w_latency_sum{job=\"$job\"}[1m]))/clamp_min(sum(increase(ceph_osd_op_w_latency_count{job=\"$job\"}[1m])),1)",
+          "expr": "1000 * sum(rate(ceph_osd_op_w_latency_sum{job=\"$exporter_job\"}[$__rate_interval])) / (sum(rate(ceph_osd_op_w_latency_count{job=\"$exporter_job\"}[$__rate_interval])) > 0)",
           "format": "time_series",
           "interval": "$interval",
           "intervalFactor": 2,
@@ -1894,10 +1884,10 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "1000*sum(increase(ceph_osd_op_rw_latency_sum{job=\"$job\"}[1m]))/clamp_min(sum(increase(ceph_osd_op_rw_latency_count{job=\"$job\"}[1m])),1)",
+          "expr": "1000 * sum(rate(ceph_osd_op_rw_latency_sum{job=\"$exporter_job\"}[$__rate_interval])) / (sum(rate(ceph_osd_op_rw_latency_count{job=\"$exporter_job\"}[$__rate_interval])) > 0)",
           "format": "time_series",
           "intervalFactor": 2,
-          "legendFormat": "overwrite",
+          "legendFormat": "read/write",
           "refId": "C"
         }
       ],
@@ -1931,7 +1921,8 @@
       ],
       "yaxis": {
         "align": false
-      }
+      },
+      "description": "Average client operation latency across OSDs during the rate window."
     },
     {
       "aliasColors": {},
@@ -1992,11 +1983,11 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "ceph_mds_reply_latency_sum{job=\"$job\"}/ceph_mds_reply_latency_count{job=\"$job\"}",
+          "expr": "rate(ceph_mds_reply_latency_sum{job=\"$exporter_job\"}[$__rate_interval]) / (rate(ceph_mds_reply_latency_count{job=\"$exporter_job\"}[$__rate_interval]) > 0)",
           "format": "time_series",
           "interval": "",
           "intervalFactor": 2,
-          "legendFormat": "latency",
+          "legendFormat": "{{ceph_daemon}}",
           "metric": "ceph_monitor_latency_seconds",
           "refId": "A",
           "step": 10
@@ -2030,7 +2021,8 @@
       ],
       "yaxis": {
         "align": false
-      }
+      },
+      "description": "Average reply latency per CephFS metadata server. Requires MDS metrics and reply activity."
     },
     {
       "collapsed": false,
@@ -2856,7 +2848,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(irate(ceph_osd_recovery_ops{job=\"$job\"}[$interval]))",
+          "expr": "sum(rate(ceph_osd_recovery_ops{job=\"$exporter_job\"}[$__rate_interval]))",
           "format": "time_series",
           "interval": "$interval",
           "intervalFactor": 1,
@@ -2986,7 +2978,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "ceph_osd_stat_bytes_used{job=\"$job\"}",
+          "expr": "ceph_osd_stat_bytes_used{job=\"$exporter_job\"}",
           "format": "time_series",
           "interval": "60s",
           "intervalFactor": 1,
@@ -3091,7 +3083,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "ceph_osd_stat_bytes_used{job=\"$job\"}/ceph_osd_stat_bytes{job=\"$job\"}*100",
+          "expr": "100 * ceph_osd_stat_bytes_used{job=\"$exporter_job\"} / (ceph_osd_stat_bytes{job=\"$exporter_job\"} > 0)",
           "format": "time_series",
           "interval": "60s",
           "intervalFactor": 1,
@@ -3241,7 +3233,7 @@
         "definition": "",
         "hide": 0,
         "includeAll": false,
-        "label": "Cluster",
+        "label": "Ceph Manager Job",
         "multi": false,
         "name": "job",
         "options": [],
@@ -3254,6 +3246,30 @@
         "tagsQuery": "",
         "type": "query",
         "useTags": false
+      },
+      {
+        "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "definition": "",
+        "hide": 0,
+        "includeAll": false,
+        "label": "Ceph Exporter Job",
+        "multi": false,
+        "name": "exporter_job",
+        "options": [],
+        "query": "label_values(ceph_osd_stat_bytes, job)",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 2,
+        "tagValuesQuery": "",
+        "tagsQuery": "",
+        "type": "query",
+        "useTags": false,
+        "description": "Select the job that scrapes the exporters for the selected Ceph cluster. For a combined manager and exporter job, select the same job in both fields."
       }
     ]
   },
