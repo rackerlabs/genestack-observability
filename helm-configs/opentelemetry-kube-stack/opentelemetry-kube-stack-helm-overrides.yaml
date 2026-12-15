@@ -1843,7 +1843,8 @@ collectors:
                 - set(attributes["memcached_endpoint"], resource.attributes["memcached_endpoint"])
                 - set(attributes["namespace"], resource.attributes["k8s.namespace.name"])
                 - set(attributes["pod"], resource.attributes["k8s.pod.name"])
-                - set(attributes["instance"], resource.attributes["memcached_server"]) where metric.name == "memcached.connections.total"
+                # Skyline uses the same instance label for discovery and each Memcached panel.
+                - set(attributes["instance"], resource.attributes["memcached_server"]) where resource.attributes["memcached_server"] != nil
 
         # Project the redis receiver_creator resource attributes onto the
         # datapoints so the Redis dashboards can filter on the short `namespace`
