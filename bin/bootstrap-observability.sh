@@ -393,6 +393,8 @@ fi
 seed_helm_chart_versions() {
     local source_file="${GENESTACK_DIR}/helm-chart-versions.yaml"
     local target_file="${GENESTACK_CONFIG_DIR}/helm-chart-versions.yaml"
+    local observability_file="${GENESTACK_OBSERVABILITY_DIR}/helm-chart-versions.yaml"
+    local grafana_version temp_file
 
     if [[ -L "${target_file}" && ! -e "${target_file}" ]]; then
         echo "ERROR: Helm chart versions path is a dangling symlink:"
@@ -418,7 +420,20 @@ seed_helm_chart_versions() {
         exit 1
     fi
 
-    cp -p -- "${source_file}" "${target_file}"
+    grafana_version=$(yq eval -r '.charts.grafana // ""' "${observability_file}")
+    if [[ -z "${grafana_version}" ]]; then
+        echo "ERROR: Grafana chart version is missing from ${observability_file}"
+        return 1
+    fi
+
+    temp_file=$(mktemp "${target_file}.XXXXXX")
+    if ! cp -p -- "${source_file}" "${temp_file}" || \
+        ! GRAFANA_CHART_VERSION="${grafana_version}" yq eval -i \
+            '.charts.grafana = strenv(GRAFANA_CHART_VERSION)' "${temp_file}" || \
+        ! mv -- "${temp_file}" "${target_file}"; then
+        rm -f -- "${temp_file}"
+        return 1
+    fi
     ensure_site_file_owner "${target_file}"
     echo "Created Helm chart versions file: ${target_file}"
 }
