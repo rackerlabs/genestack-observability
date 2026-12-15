@@ -376,6 +376,11 @@ service component.
 
 ### Skyline Monitor Center
 
+The OpenTelemetry MySQL receiver collects MariaDB metrics from the internal
+service endpoint. The Slow Query card and chart in Skyline use
+`mysql_query_slow_count_total`, which comes from the receiver's
+`mysql.query.slow.count` metric.
+
 The OpenTelemetry stack collects Memcache and RabbitMQ metrics for Skyline.
 The deployment collector discovers the service pods in the `openstack`
 namespace. It scrapes RabbitMQ's native Prometheus endpoint and uses an internal

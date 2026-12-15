@@ -1323,6 +1323,8 @@ collectors:
               enabled: true
             mysql.commands:
               enabled: true
+            mysql.query.slow.count:
+              enabled: true
             mysql.buffer_pool.usage:
               enabled: true
             mysql.threads:
