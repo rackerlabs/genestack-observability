@@ -39,9 +39,9 @@ jobs:
             --version ${{ steps.chart-version.outputs.version }} \
             --create-namespace \
             --namespace=monitoring \
-            -f ${{ github.workspace }}/base-helm-configs/kube-prometheus-stack/kube-prometheus-stack-helm-overrides.yaml \
-            -f ${{ github.workspace }}/base-helm-configs/kube-prometheus-stack/alertmanager_config.yaml \
-            --post-renderer ${{ github.workspace }}/base-kustomize/kustomize.sh \
+            -f ${{ github.workspace }}/helm-configs/kube-prometheus-stack/kube-prometheus-stack-helm-overrides.yaml \
+            -f ${{ github.workspace }}/helm-configs/kube-prometheus-stack/alertmanager_config.yaml \
+            --post-renderer ${{ github.workspace }}/kustomize/kustomize.sh \
             --post-renderer-args kube-prometheus-stack/${{ matrix.overlays }} > /tmp/rendered.yaml
       - name: Return helm Build
         uses: actions/upload-artifact@v4
