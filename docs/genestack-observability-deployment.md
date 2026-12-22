@@ -760,6 +760,10 @@ port-forward needs to be hardcoded into Genestack.
 
 ## Updating observability
 
+For an existing `kube-prometheus-stack` release, follow the
+[CRD upgrade guide](kube-prometheus-stack-crd-upgrade.md) before deploying
+a new chart version.
+
 The normal update path is to rerun bootstrap:
 
 ```bash
@@ -810,42 +814,6 @@ needed:
 /opt/genestack-observability/bin/install-grafana.sh
 /opt/genestack-observability/bin/install-opentelemetry-kube-stack.sh
 ```
-
-### Upgrade kube-prometheus-stack from 78.3.0 to 96.9.1
-
-Follow the [CRD upgrade procedure](kube-prometheus-stack-crd-upgrade.md) with
-`target_chart_version=96.9.1`. This upgrade moves Prometheus Operator and
-its 10 CRDs from v0.86.0 to v0.96.0.
-
-In the lab, the dry run reported conflicts with Helm on `.spec.versions` and
-the `controller-gen.kubebuilder.io/version` and
-`operator.prometheus.io/version` annotations. After a successful dry run
-with `--force-conflicts`, the lab applied the ownership transfer to the
-target CRDs. All 10 became established with the upstream schemas and their
-original UIDs. Helm revision 2 deployed with the lab Helm values and
-Kustomize overlay.
-
-Check the `kube-prometheus-stack-kubelet` ServiceMonitor and the live targets
-after Prometheus is ready. With upstream defaults, the endpoints reference a
-service-account-token Secret for authorization and the `kube-root-ca.crt`
-ConfigMap for the CA. If you override control-plane authentication, review the
-90.x migration notes linked above.
-
-```bash
-kubectl -n monitoring get servicemonitor kube-prometheus-stack-kubelet -o yaml
-prometheus_api=/api/v1/namespaces/monitoring/services/http:kube-prometheus-stack-prometheus:9090/proxy
-kubectl get --raw "$prometheus_api/api/v1/targets?state=active" |
-  jq -r '.data.activeTargets[]
-    | select(.scrapePool | startswith("serviceMonitor/monitoring/kube-prometheus-stack-kubelet/"))
-    | [.labels.instance, .labels.metrics_path, .health, .lastScrape, .lastError]
-    | @tsv'
-```
-
-Verify that every expected node and enabled metrics path reports `up`, a fresh
-scrape timestamp, and an empty error. The three-node Genestack lab had nine
-healthy targets after upgrading, with three each for `/metrics`,
-`/metrics/cadvisor`, and `/metrics/probes`. PromQL confirmed all nine series and
-could still query samples from before the upgrade.
 
 ## Verification
 
