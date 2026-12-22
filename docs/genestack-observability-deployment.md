@@ -760,6 +760,10 @@ port-forward needs to be hardcoded into Genestack.
 
 ## Updating observability
 
+For an existing `kube-prometheus-stack` release, follow the
+[CRD upgrade guide](kube-prometheus-stack-crd-upgrade.md) before deploying
+a new chart version.
+
 The normal update path is to rerun bootstrap:
 
 ```bash
