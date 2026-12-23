@@ -225,8 +225,8 @@ Generate core secrets first on a new environment:
 /opt/genestack/bin/create-secrets.sh
 ```
 
-The Keystone admin credential produced by core Genestack is reused by the
-OpenStack exporter.
+The `openstack-exporter` release reuses the Keystone admin credential produced
+by core Genestack through `keystone-auth-openstack-exporter`.
 
 `genestack-observability` also provides:
 
@@ -250,6 +250,36 @@ Secret generation is a separate operation. The current
 
 Individual service installers may also use `monitoring-common.sh` to ensure
 runtime monitoring Secrets exist in the namespaces where they are consumed.
+
+### OpenStack metrics exporter credential
+
+On a fresh install, `bin/install-os-metrics.sh` creates the `os-metrics`
+Keystone user in the `service` domain and grants it `reader` on the
+`service` project in that domain. Run the installer with the site's Keystone
+administrator credentials loaded and `openstacksdk` available to `python3`.
+For example, activate the site's OpenStack client environment and select the
+administrator cloud with `OS_CLOUD`.
+
+```bash
+OS_CLOUD=default bin/install-os-metrics.sh --wait
+```
+
+The installer generates the password in memory and saves it under the
+`password` key in `monitoring/os-metrics-user`. It also creates
+`monitoring/os-metrics-config`, which supplies the exporter's `clouds.yaml`.
+Upgrades reuse the stored credential. If provisioning is interrupted, rerun
+the installer to finish with the same password.
+
+Grant any additional roles required by your site's API policies on the same
+project. If the Keystone user exists but both Kubernetes Secrets are missing,
+restore `os-metrics-user` from your site's secret store before reinstalling.
+The installer preserves the existing user's password. This example reads the
+exact password bytes from a protected file with no trailing newline.
+
+```bash
+kubectl -n monitoring create secret generic os-metrics-user \
+  --from-file=password=/path/to/protected/os-metrics-password
+```
 
 ## Component enablement
 
