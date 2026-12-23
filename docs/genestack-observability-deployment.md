@@ -253,34 +253,33 @@ runtime monitoring Secrets exist in the namespaces where they are consumed.
 
 ### OpenStack metrics exporter credential
 
-The `os-metrics` release installed by `bin/install-os-metrics.sh` uses a
-dedicated Keystone user. For a fresh install, provision the `os-metrics` user in
-the `service` domain and assign it the `reader` role on the `service` project
-in that domain. Use your site's Keystone administrator credentials to run these
-commands when the user and assignment are missing.
+On a fresh install, `bin/install-os-metrics.sh` creates the `os-metrics`
+Keystone user in the `service` domain and grants it `reader` on the
+`service` project in that domain. Run the installer with the site's Keystone
+administrator credentials loaded and `openstacksdk` available to `python3`.
+For example, activate the site's OpenStack client environment and select the
+administrator cloud with `OS_CLOUD`.
 
 ```bash
-openstack user create --domain service --password-prompt os-metrics
-openstack role add --user os-metrics --user-domain service \
-  --project service --project-domain service reader
+OS_CLOUD=default bin/install-os-metrics.sh --wait
 ```
 
+The installer generates the password in memory and saves it under the
+`password` key in `monitoring/os-metrics-user`. It also creates
+`monitoring/os-metrics-config`, which supplies the exporter's `clouds.yaml`.
+Upgrades reuse the stored credential. If provisioning is interrupted, rerun
+the installer to finish with the same password.
+
 Grant any additional roles required by your site's API policies on the same
-project. Keep the account password in your site's secret store. In the existing
-`monitoring` namespace, create `os-metrics-user` with the Keystone password
-under the key `password`. The following example reads the exact password bytes
-from a protected file. The file must have no trailing newline.
+project. If the Keystone user exists but both Kubernetes Secrets are missing,
+restore `os-metrics-user` from your site's secret store before reinstalling.
+The installer preserves the existing user's password. This example reads the
+exact password bytes from a protected file with no trailing newline.
 
 ```bash
 kubectl -n monitoring create secret generic os-metrics-user \
   --from-file=password=/path/to/protected/os-metrics-password
 ```
-
-Run `bin/install-os-metrics.sh` after creating the Secret. The installer uses it
-to create `monitoring/os-metrics-config`, which supplies the exporter's
-`clouds.yaml`. If both Secrets are removed during a teardown, restore
-`os-metrics-user` from the site secret store before reinstalling and reuse the
-existing Keystone account if it is still present.
 
 ## Component enablement
 

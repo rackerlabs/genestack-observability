@@ -167,7 +167,7 @@ resolve_os_metrics_region() {
 monitoring_ensure_os_metrics_config_secret() {
     local config_secret="os-metrics-config"
     local user_secret="os-metrics-user"
-    local metrics_password password_yaml region_yaml current_region config_file
+    local metrics_password password_yaml region_yaml current_region config_file credential_state arg
 
     if kubectl -n "${SERVICE_NAMESPACE}" get secret "${config_secret}" >/dev/null 2>&1; then
         if [[ -z "$(kubectl -n "${SERVICE_NAMESPACE}" get secret "${config_secret}" -o jsonpath='{.data.clouds\.yaml}')" ]]; then
@@ -213,10 +213,23 @@ monitoring_ensure_os_metrics_config_secret() {
         return 0
     fi
 
-    if ! kubectl -n "${SERVICE_NAMESPACE}" get secret "${user_secret}" >/dev/null 2>&1; then
-        echo "ERROR: Required credential secret ${SERVICE_NAMESPACE}/${user_secret} is missing" >&2
-        echo "See docs/genestack-observability-deployment.md#openstack-metrics-exporter-credential for Keystone and Secret setup." >&2
-        return 1
+    credential_state="$(
+        kubectl -n "${SERVICE_NAMESPACE}" get secret "${user_secret}" --ignore-not-found -o json \
+            | jq -r '.metadata.annotations["observability.genestack.io/os-metrics-provisioning"] // "ready"'
+    )"
+    if [[ "${credential_state}" != "ready" ]]; then
+        for arg in "$@"; do
+            case "${arg}" in
+                --dry-run|--dry-run=true|--dry-run=client|--dry-run=server)
+                    echo "ERROR: Dry run requires a provisioned ${SERVICE_NAMESPACE}/${user_secret} Secret." >&2
+                    return 1
+                    ;;
+            esac
+        done
+        if ! python3 "$(dirname "${BASH_SOURCE[0]}")/provision-os-metrics-user.py" "${SERVICE_NAMESPACE}"; then
+            echo "See docs/genestack-observability-deployment.md#openstack-metrics-exporter-credential for Keystone and Secret setup." >&2
+            return 1
+        fi
     fi
 
     metrics_password="$(kubectl -n "${SERVICE_NAMESPACE}" get secret "${user_secret}" \
@@ -250,7 +263,7 @@ OS_METRICS_SECRET_UPDATED=0
 resolve_os_metrics_region
 monitoring_ensure_namespace "${SERVICE_NAMESPACE}"
 monitoring_label_namespace_for_talos "${SERVICE_NAMESPACE}"
-monitoring_ensure_os_metrics_config_secret
+monitoring_ensure_os_metrics_config_secret "$@"
 
 helm_command=(
     helm upgrade --install "${SERVICE_NAME_DEFAULT}" "${HELM_CHART_PATH}"
