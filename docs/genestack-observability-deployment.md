@@ -225,8 +225,8 @@ Generate core secrets first on a new environment:
 /opt/genestack/bin/create-secrets.sh
 ```
 
-The Keystone admin credential produced by core Genestack is reused by the
-OpenStack exporter.
+The `openstack-exporter` release reuses the Keystone admin credential produced
+by core Genestack through `keystone-auth-openstack-exporter`.
 
 `genestack-observability` also provides:
 
@@ -250,6 +250,37 @@ Secret generation is a separate operation. The current
 
 Individual service installers may also use `monitoring-common.sh` to ensure
 runtime monitoring Secrets exist in the namespaces where they are consumed.
+
+### OpenStack metrics exporter credential
+
+The `os-metrics` release installed by `bin/install-os-metrics.sh` uses a
+dedicated Keystone user. For a fresh install, provision the `os-metrics` user in
+the `service` domain and assign it the `reader` role on the `service` project
+in that domain. Use your site's Keystone administrator credentials to run these
+commands when the user and assignment are missing.
+
+```bash
+openstack user create --domain service --password-prompt os-metrics
+openstack role add --user os-metrics --user-domain service \
+  --project service --project-domain service reader
+```
+
+Grant any additional roles required by your site's API policies on the same
+project. Keep the account password in your site's secret store. In the existing
+`monitoring` namespace, create `os-metrics-user` with the Keystone password
+under the key `password`. The following example reads the exact password bytes
+from a protected file. The file must have no trailing newline.
+
+```bash
+kubectl -n monitoring create secret generic os-metrics-user \
+  --from-file=password=/path/to/protected/os-metrics-password
+```
+
+Run `bin/install-os-metrics.sh` after creating the Secret. The installer uses it
+to create `monitoring/os-metrics-config`, which supplies the exporter's
+`clouds.yaml`. If both Secrets are removed during a teardown, restore
+`os-metrics-user` from the site secret store before reinstalling and reuse the
+existing Keystone account if it is still present.
 
 ## Component enablement
 

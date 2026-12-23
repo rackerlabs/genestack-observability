@@ -215,6 +215,7 @@ monitoring_ensure_os_metrics_config_secret() {
 
     if ! kubectl -n "${SERVICE_NAMESPACE}" get secret "${user_secret}" >/dev/null 2>&1; then
         echo "ERROR: Required credential secret ${SERVICE_NAMESPACE}/${user_secret} is missing" >&2
+        echo "See docs/genestack-observability-deployment.md#openstack-metrics-exporter-credential for Keystone and Secret setup." >&2
         return 1
     fi
 
